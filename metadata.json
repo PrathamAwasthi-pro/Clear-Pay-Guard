@@ -1,0 +1,6 @@
+{
+  "name": "ClearPay Guard",
+  "description": "Pre-transaction fraud and scam risk checker for UPI payment links, spoofed caller numbers, and impersonation messages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
