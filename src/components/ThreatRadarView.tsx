@@ -13,6 +13,8 @@ import {
 } from 'recharts';
 import {
   AlertTriangle,
+  Check,
+  Cloud,
   Download,
   ExternalLink,
   MapPin,
@@ -20,6 +22,7 @@ import {
   Play,
   Plus,
   ShieldAlert,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -38,15 +41,38 @@ import {
 
 interface ThreatRadarViewProps {
   localIncidents: RegionalIncident[];
+  communityIncidents?: RegionalIncident[];
+  communityStatus?: 'connecting' | 'live' | 'error';
   referenceIncidents: RegionalIncident[];
+  isDark?: boolean;
+  isSignedIn?: boolean;
+  currentUserUid?: string | null;
+  onSignIn?: () => void;
   onAddLocalIncident: (incident: Omit<RegionalIncident, 'id' | 'source' | 'daysAgo' | 'createdAt'>) => void;
+  onPublishCommunityReport?: (incident: Omit<RegionalIncident, 'id' | 'source' | 'daysAgo' | 'createdAt' | 'authorUid'>) => Promise<boolean>;
+  onConfirmCommunityReport?: (reportId: string) => void;
+  onDeleteCommunityReport?: (reportId: string) => void;
   onInspectPattern: (pattern: string) => void;
   onNotify: (msg: string) => void;
 }
 
-const HEAT_COLORS = (count: number, maxCount: number): { bg: string; text: string; border: string } => {
-  if (count === 0) return { bg: '#F9FAFB', text: '#98A2B3', border: '#E4E7EC' };
+const HEAT_COLORS = (
+  count: number,
+  maxCount: number,
+  isDark: boolean
+): { bg: string; text: string; border: string } => {
+  if (count === 0) {
+    return isDark
+      ? { bg: '#0E1626', text: '#6E8099', border: '#243247' }
+      : { bg: '#F9FAFB', text: '#98A2B3', border: '#E4E7EC' };
+  }
   const ratio = count / Math.max(1, maxCount);
+  if (isDark) {
+    if (ratio >= 0.72) return { bg: '#991B1B', text: '#FEE2E2', border: '#F87171' };
+    if (ratio >= 0.48) return { bg: '#B91C1C', text: '#FEE2E2', border: '#F87171' };
+    if (ratio >= 0.25) return { bg: 'rgba(217, 119, 6, 0.34)', text: '#FDE68A', border: 'rgba(251, 191, 36, 0.5)' };
+    return { bg: 'rgba(37, 74, 120, 0.48)', text: '#BFDBFE', border: 'rgba(147, 197, 253, 0.45)' };
+  }
   if (ratio >= 0.72) return { bg: '#991B1B', text: '#FFFFFF', border: '#7F1D1D' };
   if (ratio >= 0.48) return { bg: '#DC2626', text: '#FFFFFF', border: '#B91C1C' };
   if (ratio >= 0.25) return { bg: '#FDE68A', text: '#78350F', border: '#F59E0B' };
@@ -55,14 +81,23 @@ const HEAT_COLORS = (count: number, maxCount: number): { bg: string; text: strin
 
 export function ThreatRadarView({
   localIncidents,
+  communityIncidents = [],
+  communityStatus = 'connecting',
   referenceIncidents,
+  isDark = false,
+  isSignedIn = false,
+  currentUserUid = null,
+  onSignIn,
   onAddLocalIncident,
+  onPublishCommunityReport,
+  onConfirmCommunityReport,
+  onDeleteCommunityReport,
   onInspectPattern,
   onNotify,
 }: ThreatRadarViewProps) {
   const allIncidents = useMemo(
-    () => [...localIncidents, ...referenceIncidents],
-    [localIncidents, referenceIncidents]
+    () => [...communityIncidents, ...localIncidents, ...referenceIncidents],
+    [communityIncidents, localIncidents, referenceIncidents]
   );
 
   const [selectedRegion, setSelectedRegion] = useState<string>('all');
@@ -79,6 +114,8 @@ export function ThreatRadarView({
   const [repHeadline, setRepHeadline] = useState('');
   const [repPattern, setRepPattern] = useState('');
   const [repLoss, setRepLoss] = useState('');
+  const [repSharePublic, setRepSharePublic] = useState(true);
+  const [repSubmitting, setRepSubmitting] = useState(false);
   const [repError, setRepError] = useState('');
 
   const tickerItems = useMemo(
@@ -131,28 +168,43 @@ export function ThreatRadarView({
 
   const topRegion = regionChartData[0];
 
-  const handleSubmitReport = (e: React.FormEvent) => {
+  const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!repCity.trim()) {
       setRepError('Enter a city or district name.');
       return;
     }
-    if (!repHeadline.trim()) {
-      setRepError('Add a short description of the scam attempt.');
+    if (!repHeadline.trim() || repHeadline.trim().length < 4) {
+      setRepError('Add a short summary of at least 4 characters.');
       return;
     }
     const parsedLoss = Number(repLoss.replace(/[^\d.]/g, ''));
-    onAddLocalIncident({
+    const payload = {
       region: repRegion,
       city: repCity.trim(),
       category: repCategory,
-      severity: repCategory === 'digital_arrest' || repCategory === 'apk_remote' ? 'critical' : 'high',
+      severity: (repCategory === 'digital_arrest' || repCategory === 'apk_remote'
+        ? 'critical'
+        : 'high') as 'high' | 'critical',
       headline: repHeadline.trim(),
-      summary: 'Locally logged community scam report saved on this device.',
+      summary:
+        isSignedIn && repSharePublic
+          ? 'Shared by a verified ClearPay Guard community member.'
+          : 'Locally logged community scam report saved on this device.',
       samplePattern: repPattern.trim() || repHeadline.trim(),
       reportedCount: 1,
       avgLossInr: Number.isFinite(parsedLoss) && parsedLoss > 0 ? Math.round(parsedLoss) : 0,
-    });
+    };
+
+    if (isSignedIn && repSharePublic && onPublishCommunityReport) {
+      setRepSubmitting(true);
+      const ok = await onPublishCommunityReport(payload);
+      setRepSubmitting(false);
+      if (!ok) return;
+    } else {
+      onAddLocalIncident(payload);
+    }
+
     setRepCity('');
     setRepHeadline('');
     setRepPattern('');
@@ -181,6 +233,28 @@ export function ThreatRadarView({
   const categoryLabel = (id: FraudCategory) =>
     FRAUD_CATEGORIES.find((c) => c.id === id)?.label || id;
 
+  const chartGridStroke = isDark ? '#243247' : '#E4E7EC';
+  const chartTickFill = isDark ? '#A8B6C8' : '#475467';
+  const chartMutedTickFill = isDark ? '#8C9CB2' : '#667085';
+  const chartAreaStroke = isDark ? '#60A5FA' : '#1E3A5F';
+  const chartTooltipStyle = isDark
+    ? {
+        borderRadius: '8px',
+        backgroundColor: '#162236',
+        border: '1px solid #33445E',
+        color: '#EEF2F7',
+        fontSize: '12px',
+        boxShadow: '0 8px 20px rgba(0,0,0,0.4)',
+      }
+    : {
+        borderRadius: '8px',
+        border: '1px solid #E4E7EC',
+        fontSize: '12px',
+        boxShadow: '0 4px 12px rgba(16,24,40,0.08)',
+      };
+  const chartTooltipLabelStyle = { color: isDark ? '#EEF2F7' : '#101828', fontWeight: 600 };
+  const chartTooltipItemStyle = { color: isDark ? '#CBD5E1' : '#344054' };
+
   return (
     <div className="mx-auto w-full max-w-[1220px] space-y-6">
       {/* Header */}
@@ -190,7 +264,7 @@ export function ThreatRadarView({
             Community Threat Radar
           </h1>
           <p className="mt-1.5 text-[15px] leading-relaxed text-[#475467]">
-            Explore regional cyber fraud hotspots, localized scam waves, and category trends. Showing an illustrative offline reference dataset merged with reports logged on this device.
+            Explore regional cyber fraud hotspots, localized scam waves, and category trends. Merged live from {communityStatus === 'live' ? `${communityIncidents.length} shared community report${communityIncidents.length === 1 ? '' : 's'}, ` : ''}your local logs, and our offline reference dataset.
           </p>
         </div>
 
@@ -248,6 +322,15 @@ export function ThreatRadarView({
                       ? 'Today'
                       : `${activeTicker.daysAgo}d ago`}
                   </span>
+                  {activeTicker.source === 'community' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#15803D]">
+                        <Cloud className="h-3 w-3" aria-hidden="true" />
+                        <span>Live Community Report</span>
+                      </span>
+                    </>
+                  )}
                   {activeTicker.source === 'local' && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -262,6 +345,29 @@ export function ThreatRadarView({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {activeTicker.source === 'community' && onConfirmCommunityReport && (
+                <button
+                  type="button"
+                  onClick={() => onConfirmCommunityReport(activeTicker.id)}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-xs font-medium text-[#15803D] hover:bg-[#DCFCE7] whitespace-nowrap"
+                >
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  <span>Confirm ({activeTicker.reportedCount})</span>
+                </button>
+              )}
+              {activeTicker.source === 'community' &&
+                currentUserUid &&
+                activeTicker.authorUid === currentUserUid &&
+                onDeleteCommunityReport && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCommunityReport(activeTicker.id)}
+                    aria-label="Delete your community report"
+                    className="rounded-md border border-[#D0D5DD] bg-white p-1 text-[#667085] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
               <button
                 type="button"
                 onClick={() => onInspectPattern(activeTicker.samplePattern)}
@@ -303,12 +409,26 @@ export function ThreatRadarView({
           className="rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-6"
         >
           <h2 className="font-display text-base font-semibold text-[#101828]">
-            Log a Local Scam Incident
+            Report a Scam Incident
           </h2>
-          <p className="mt-1 text-xs text-[#475467]">
-            Adds straight to your heatmap and charts locally on this device. Shared cloud syncing across users turns on once Firebase setup is confirmed.
-          </p>
-          <form onSubmit={handleSubmitReport} className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-[#475467]">
+              {isSignedIn
+                ? 'Share anonymously (no personal info) to the live community radar, or keep it local on this device.'
+                : 'Saves locally on this device. Sign in with Google to publish anonymously to the live community radar.'}
+            </p>
+            {!isSignedIn && onSignIn && (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#D0D5DD] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E3A5F] hover:bg-[#F7F8FA] whitespace-nowrap"
+              >
+                <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign in to share live</span>
+              </button>
+            )}
+          </div>
+          <form onSubmit={(e) => void handleSubmitReport(e)} className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
             <div className="md:col-span-3">
               <label htmlFor="rep-region" className="block text-xs font-medium text-[#344054]">
                 State / Region
@@ -411,11 +531,24 @@ export function ThreatRadarView({
             <div className="flex items-end md:col-span-2">
               <button
                 type="submit"
-                className="h-[38px] w-full rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white hover:bg-[#162B47] whitespace-nowrap"
+                disabled={repSubmitting}
+                className="h-[38px] w-full rounded-lg bg-[#1E3A5F] px-4 text-xs font-semibold text-white hover:bg-[#162B47] disabled:opacity-60 whitespace-nowrap"
               >
-                Save Report
+                {repSubmitting ? 'Saving...' : isSignedIn && repSharePublic ? 'Publish Live' : 'Save Local'}
               </button>
             </div>
+
+            {isSignedIn && (
+              <label className="flex items-center gap-2 text-xs text-[#475467] md:col-span-12 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={repSharePublic}
+                  onChange={(e) => setRepSharePublic(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-[#D0D5DD] accent-[#1E3A5F]"
+                />
+                <span>Publish anonymously to the shared community Threat Radar (never include personal phone numbers or OTPs).</span>
+              </label>
+            )}
 
             {repError && (
               <p role="alert" className="text-xs font-medium text-[#B91C1C] md:col-span-12">
@@ -437,7 +570,7 @@ export function ThreatRadarView({
             {totalReports}
           </p>
           <p className="mt-1 text-xs text-[#667085]">
-            Reference dataset + {localIncidents.length} local report{localIncidents.length === 1 ? '' : 's'}
+            Reference + {communityIncidents.length} live shared + {localIncidents.length} local
           </p>
         </div>
         <div className="p-5">
@@ -523,7 +656,7 @@ export function ThreatRadarView({
                     const cell = heatmapCells.find(
                       (c) => c.region === region && c.category === cat.id
                     )!;
-                    const palette = HEAT_COLORS(cell.count, maxCellCount);
+                    const palette = HEAT_COLORS(cell.count, maxCellCount, isDark);
                     const isSelected =
                       selectedCell?.region === region &&
                       selectedCell?.category === cat.id;
@@ -539,7 +672,11 @@ export function ThreatRadarView({
                           style={{
                             backgroundColor: palette.bg,
                             color: palette.text,
-                            borderColor: isSelected ? '#101828' : palette.border,
+                            borderColor: isSelected
+                              ? isDark
+                                ? '#93C5FD'
+                                : '#101828'
+                              : palette.border,
                           }}
                           className={`flex h-10 w-full items-center justify-center rounded-md border font-mono text-xs font-semibold tabular-nums transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
                             isSelected ? 'ring-2 ring-[#101828] ring-offset-1' : ''
@@ -638,36 +775,51 @@ export function ThreatRadarView({
                 data={regionChartData.slice(0, 8)}
                 margin={{ top: 8, right: 12, left: -12, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
                 <XAxis
                   dataKey="shortRegion"
-                  tick={{ fontSize: 11, fill: '#475467' }}
-                  axisLine={{ stroke: '#E4E7EC' }}
+                  tick={{ fontSize: 11, fill: chartTickFill }}
+                  axisLine={{ stroke: chartGridStroke }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#667085' }}
+                  tick={{ fontSize: 11, fill: chartMutedTickFill }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #E4E7EC',
-                    fontSize: '12px',
-                    boxShadow: '0 4px 12px rgba(16,24,40,0.08)',
-                  }}
+                  contentStyle={chartTooltipStyle}
+                  labelStyle={chartTooltipLabelStyle}
+                  itemStyle={chartTooltipItemStyle}
+                  cursor={{ fill: isDark ? 'rgba(147, 197, 253, 0.08)' : 'rgba(16, 24, 40, 0.04)' }}
                 />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                {FRAUD_CATEGORIES.map((cat) => (
-                  <Bar
-                    key={cat.id}
-                    dataKey={cat.id}
-                    name={cat.shortLabel}
-                    stackId="scams"
-                    fill={cat.color}
-                  />
-                ))}
+                <Legend
+                  wrapperStyle={{ fontSize: '11px' }}
+                  formatter={(value) => (
+                    <span style={{ color: isDark ? '#CBD5E1' : '#344054' }}>
+                      {value}
+                    </span>
+                  )}
+                />
+                {FRAUD_CATEGORIES.map((cat) => {
+                  const darkBarPalette: Record<string, string> = {
+                    '#1E3A5F': '#3B82F6',
+                    '#B45309': '#F59E0B',
+                    '#991B1B': '#EF4444',
+                    '#7C2D12': '#EA580C',
+                    '#475467': '#94A3B8',
+                    '#0F766E': '#14B8A6',
+                  };
+                  return (
+                    <Bar
+                      key={cat.id}
+                      dataKey={cat.id}
+                      name={cat.shortLabel}
+                      stackId="scams"
+                      fill={isDark ? darkBarPalette[cat.color] || cat.color : cat.color}
+                    />
+                  );
+                })}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -720,40 +872,37 @@ export function ThreatRadarView({
               >
                 <defs>
                   <linearGradient id="radarAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1E3A5F" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#1E3A5F" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor={chartAreaStroke} stopOpacity={isDark ? 0.32 : 0.25} />
+                    <stop offset="95%" stopColor={chartAreaStroke} stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
                 <XAxis
                   dataKey="dayLabel"
-                  tick={{ fontSize: 10, fill: '#475467' }}
-                  axisLine={{ stroke: '#E4E7EC' }}
+                  tick={{ fontSize: 10, fill: chartTickFill }}
+                  axisLine={{ stroke: chartGridStroke }}
                   tickLine={false}
                   interval={2}
                   padding={{ left: 12, right: 12 }}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#667085' }}
+                  tick={{ fontSize: 11, fill: chartMutedTickFill }}
                   axisLine={false}
                   tickLine={false}
                   allowDecimals={false}
                 />
                 <Tooltip
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #E4E7EC',
-                    fontSize: '12px',
-                    boxShadow: '0 4px 12px rgba(16,24,40,0.08)',
-                  }}
+                  contentStyle={chartTooltipStyle}
+                  labelStyle={chartTooltipLabelStyle}
+                  itemStyle={chartTooltipItemStyle}
                 />
                 <Area
                   type="monotone"
                   dataKey="reports"
                   name="Reports"
-                  stroke="#1E3A5F"
+                  stroke={chartAreaStroke}
                   strokeWidth={2}
-                  dot={{ r: 3, fill: '#1E3A5F', strokeWidth: 0 }}
+                  dot={{ r: 3, fill: chartAreaStroke, strokeWidth: 0 }}
                   activeDot={{ r: 5 }}
                   fill="url(#radarAreaGrad)"
                 />

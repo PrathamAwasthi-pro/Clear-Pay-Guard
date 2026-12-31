@@ -47,8 +47,9 @@ export interface RegionalIncident {
   reportedCount: number;
   avgLossInr: number;
   daysAgo: number;
-  source: 'reference' | 'local';
+  source: 'reference' | 'local' | 'community';
   createdAt?: string;
+  authorUid?: string;
 }
 
 // Offline reference dataset representing common regional patterns in India.

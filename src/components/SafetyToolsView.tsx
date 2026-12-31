@@ -22,8 +22,17 @@ import {
   type TriageWho,
 } from '../utils/threatAnalytics';
 import { RISK_META } from './RiskUI';
+import type { WatchlistEntry } from '../types/fraud';
+import {
+  BulkScannerPanel,
+  ExtensionPanel,
+  SmsThreadPanel,
+} from './SafetyExtraTabs';
+
+type ToolsTab = 'quick' | 'bulk' | 'thread' | 'extension';
 
 interface SafetyToolsViewProps {
+  watchlist?: WatchlistEntry[];
   onSendToChecker: (value: string) => void;
   onNotify: (msg: string) => void;
 }
@@ -35,7 +44,13 @@ interface UnwrapResponse {
   error?: string;
 }
 
-export function SafetyToolsView({ onSendToChecker, onNotify }: SafetyToolsViewProps) {
+export function SafetyToolsView({
+  watchlist = [],
+  onSendToChecker,
+  onNotify,
+}: SafetyToolsViewProps) {
+  const [activeTab, setActiveTab] = useState<ToolsTab>('quick');
+
   // 1. URL Unwrapper
   const [urlInput, setUrlInput] = useState('');
   const [unwrapBusy, setUnwrapBusy] = useState(false);
@@ -131,10 +146,66 @@ export function SafetyToolsView({ onSendToChecker, onNotify }: SafetyToolsViewPr
           Safety Tools
         </h1>
         <p className="mt-1.5 text-[15px] leading-relaxed text-[#475467]">
-          Unwrap shortened links safely, inspect suspicious APK or invoice files locally, triage an active phone call in seconds, or grab a desktop quick-check bookmarklet.
+          Triage active calls, unwrap short links, inspect suspicious files, scan batches or SMS threads locally, and download the Manifest V3 browser extension.
         </p>
       </div>
 
+      {/* Tool Tabs */}
+      <div
+        role="tablist"
+        aria-label="Safety tool sections"
+        className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#E4E7EC] bg-white p-1.5 sm:inline-flex sm:flex-wrap"
+      >
+        {(
+          [
+            { id: 'quick', label: 'Quick Safety' },
+            { id: 'bulk', label: 'Bulk / CSV Scanner' },
+            { id: 'thread', label: 'SMS Thread Parser' },
+            { id: 'extension', label: 'Browser Extension' },
+          ] as Array<{ id: ToolsTab; label: string }>
+        ).map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] ${
+                selected
+                  ? 'bg-[#1E3A5F] text-white'
+                  : 'text-[#475467] hover:bg-[#F2F4F7] hover:text-[#101828]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'bulk' && (
+        <BulkScannerPanel
+          watchlist={watchlist}
+          onInspect={onSendToChecker}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'thread' && (
+        <SmsThreadPanel
+          watchlist={watchlist}
+          onInspect={onSendToChecker}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'extension' && (
+        <ExtensionPanel appOrigin={appOrigin} onNotify={onNotify} />
+      )}
+
+      {activeTab === 'quick' && (
+      <>
       {/* Live 3-Tap Call Triage */}
       <section
         aria-label="Live call triage and safe hang-up script"
@@ -437,6 +508,8 @@ export function SafetyToolsView({ onSendToChecker, onNotify }: SafetyToolsViewPr
           className="w-full resize-none rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] p-3 font-mono text-[11px] text-[#344054]"
         />
       </section>
+      </>
+      )}
     </div>
   );
 }

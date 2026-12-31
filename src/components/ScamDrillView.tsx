@@ -9,6 +9,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { loadDrillBest, saveDrillBest } from '../utils/disputeAndContacts';
+import type { AppLanguage } from '../i18n/translations';
+import { DRILL_SCENARIO_TRANSLATIONS, DRILL_UI } from '../i18n/guideTranslations';
 
 interface DrillScenario {
   id: string;
@@ -108,7 +110,11 @@ const DRILL_SCENARIOS: DrillScenario[] = [
   },
 ];
 
-export function ScamDrillView() {
+interface ScamDrillViewProps {
+  language?: AppLanguage;
+}
+
+export function ScamDrillView({ language = 'en' }: ScamDrillViewProps) {
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<'scam' | 'safe' | null>(null);
   const [score, setScore] = useState(0);
@@ -117,7 +123,14 @@ export function ScamDrillView() {
     loadDrillBest()
   );
 
+  const ui = DRILL_UI[language];
   const scenario = DRILL_SCENARIOS[index];
+  const loc = language === 'en' ? null : DRILL_SCENARIO_TRANSLATIONS[language]?.[scenario.id];
+  const activeChannel = loc?.channel || scenario.channel;
+  const activeMessage = loc?.message || scenario.message;
+  const activeHeadline = loc?.headline || scenario.headline;
+  const activeExplanation = loc?.explanation || scenario.explanation;
+  const activeTakeaway = loc?.takeaway || scenario.takeaway;
   const isCorrect = selected !== null && selected === scenario.answer;
 
   const handleAnswer = (choice: 'scam' | 'safe') => {
@@ -155,21 +168,21 @@ export function ScamDrillView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[#101828] sm:text-[28px]">
-            Scam Drill
+            {ui.heading}
           </h1>
           <p className="mt-1.5 text-[15px] leading-relaxed text-[#475467]">
-            Practice spotting real UPI traps, spoofed headers, and impersonation scripts before you face one under pressure.
+            {ui.subtitle}
           </p>
         </div>
 
         <div className="flex items-center gap-4 text-xs text-[#475467] shrink-0">
           <span className="font-mono font-semibold text-[#101828] tabular-nums">
-            Score {score}/{DRILL_SCENARIOS.length}
+            {ui.scoreLabel} {score}/{DRILL_SCENARIOS.length}
           </span>
           {best && (
             <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#1E3A5F]">
               <Award className="h-3.5 w-3.5" aria-hidden="true" />
-              Best {best.score}/{best.total}
+              {ui.bestLabel} {best.score}/{best.total}
             </span>
           )}
         </div>
@@ -184,14 +197,14 @@ export function ScamDrillView() {
             <Award className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-display text-2xl font-semibold text-[#101828]">
-            Drill Complete — {score} of {DRILL_SCENARIOS.length} correct
+            {ui.completeHeading} — {score}/{DRILL_SCENARIOS.length}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#475467]">
             {score === DRILL_SCENARIOS.length
-              ? 'Strong instincts. You caught every impersonation script and correctly cleared legitimate alerts.'
+              ? ui.perfectMsg
               : score >= 5
-                ? 'Good awareness. Keep double-checking sender headers, unknown handles, and urgency deadlines.'
-                : 'Take another quick round to build reflex checks for PIN traps, DLT headers, and remote-access requests.'}
+                ? ui.goodMsg
+                : ui.retryMsg}
           </p>
           <div className="mt-6 flex justify-center">
             <button
@@ -200,7 +213,7 @@ export function ScamDrillView() {
               className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#162B47]"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>Practice Again</span>
+              <span>{ui.practiceAgainBtn}</span>
             </button>
           </div>
         </section>
@@ -212,10 +225,11 @@ export function ScamDrillView() {
           {/* Progress header */}
           <div className="flex items-center justify-between border-b border-[#E4E7EC] bg-[#F9FAFB] px-5 py-3 text-xs text-[#475467] sm:px-6">
             <span className="font-medium text-[#101828]">
-              Scenario <span className="font-mono tabular-nums">{index + 1}</span> of{' '}
+              {ui.scenarioLabel} <span className="font-mono tabular-nums">{index + 1}</span>{' '}
+              {ui.ofLabel}{' '}
               <span className="font-mono tabular-nums">{DRILL_SCENARIOS.length}</span>
             </span>
-            <span>{scenario.channel}</span>
+            <span>{activeChannel}</span>
           </div>
 
           <div className="h-1 w-full bg-[#E4E7EC]">
@@ -228,7 +242,7 @@ export function ScamDrillView() {
           <div className="p-5 sm:p-6 space-y-5">
             <div>
               <p className="text-xs font-medium text-[#667085]">
-                From / Payment Link
+                {ui.fromLabel}
               </p>
               <p className="mt-1 break-all rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] px-3.5 py-2.5 font-mono text-xs text-[#101828]">
                 {scenario.senderOrLink}
@@ -236,7 +250,7 @@ export function ScamDrillView() {
             </div>
 
             <p className="text-[15px] leading-relaxed text-[#101828]">
-              {scenario.message}
+              {activeMessage}
             </p>
 
             {/* Choices */}
@@ -256,7 +270,7 @@ export function ScamDrillView() {
                 }`}
               >
                 <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                <span>Scam — Stop</span>
+                <span>{ui.scamBtn}</span>
               </button>
 
               <button
@@ -274,7 +288,7 @@ export function ScamDrillView() {
                 }`}
               >
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>Looks Safe</span>
+                <span>{ui.safeBtn}</span>
               </button>
             </div>
 
@@ -299,15 +313,15 @@ export function ScamDrillView() {
                       isCorrect ? 'text-[#15803D]' : 'text-[#B91C1C]'
                     }`}
                   >
-                    {isCorrect ? 'Correct — ' : 'Watch out — '}
-                    {scenario.headline}
+                    {isCorrect ? ui.correctPrefix : ui.wrongPrefix}
+                    {activeHeadline}
                   </p>
                 </div>
                 <p className="text-sm leading-relaxed text-[#344054]">
-                  {scenario.explanation}
+                  {activeExplanation}
                 </p>
                 <p className="text-xs font-semibold text-[#101828]">
-                  Key rule: {scenario.takeaway}
+                  {ui.keyRuleLabel} {activeTakeaway}
                 </p>
                 <div className="pt-2">
                   <button
@@ -316,7 +330,7 @@ export function ScamDrillView() {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#162B47]"
                   >
                     <span>
-                      {index + 1 >= DRILL_SCENARIOS.length ? 'View Results' : 'Next Scenario'}
+                      {index + 1 >= DRILL_SCENARIOS.length ? ui.viewResultsBtn : ui.nextBtn}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

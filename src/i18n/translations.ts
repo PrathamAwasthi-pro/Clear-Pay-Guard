@@ -26,6 +26,7 @@ export interface TranslationPack {
     drill: string;
     log: string;
     watchlist: string;
+    family: string;
     guide: string;
   };
   risk: {
@@ -76,6 +77,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
       drill: 'Scam Drill',
       log: 'Check Log',
       watchlist: 'Watchlist',
+      family: 'Family Hub',
       guide: 'Scam Guide',
     },
     risk: {
@@ -129,6 +131,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
       drill: 'स्कैम अभ्यास',
       log: 'जाँच लॉग',
       watchlist: 'वॉचलिस्ट',
+      family: 'परिवार सुरक्षा',
       guide: 'स्कैम गाइड',
     },
     risk: {
@@ -182,6 +185,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
       drill: 'स्कॅम सराव',
       log: 'तपासणी लॉग',
       watchlist: 'वॉचलिस्ट',
+      family: 'कुटुंब सुरक्षा',
       guide: 'स्कॅम मार्गदर्शक',
     },
     risk: {
@@ -235,6 +239,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
       drill: 'மோசடி பயிற்சி',
       log: 'சோதனை பதிவு',
       watchlist: 'கண்காணிப்புப் பட்டியல்',
+      family: 'குடும்ப பாதுகாப்பு',
       guide: 'மோசடி வழிகாட்டி',
     },
     risk: {
@@ -288,6 +293,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
       drill: 'స్కామ్ ప్రాక్టీస్',
       log: 'చెక్ లాగ్',
       watchlist: 'వాచ్‌లిస్ట్',
+      family: 'కుటుంబ భద్రత',
       guide: 'స్కామ్ గైడ్',
     },
     risk: {
@@ -341,6 +347,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
       drill: 'স্ক্যাম অনুশীলন',
       log: 'চেক লগ',
       watchlist: 'ওয়াচলিস্ট',
+      family: 'পরিবার সুরক্ষা',
       guide: 'স্ক্যাম গাইড',
     },
     risk: {

@@ -10,6 +10,7 @@ import {
   Radar,
   ShieldCheck,
   Siren,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -47,6 +48,7 @@ const NAV_ITEMS: Array<{
   { id: 'drill', Icon: GraduationCap },
   { id: 'log', Icon: History },
   { id: 'watchlist', Icon: ListChecks },
+  { id: 'family', Icon: Users },
   { id: 'guide', Icon: BookOpen },
 ];
 

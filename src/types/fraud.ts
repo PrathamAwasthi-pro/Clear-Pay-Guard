@@ -23,6 +23,7 @@ export type NavView =
   | 'drill'
   | 'log'
   | 'watchlist'
+  | 'family'
   | 'guide';
 
 export interface TrustedContact {

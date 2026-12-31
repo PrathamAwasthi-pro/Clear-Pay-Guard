@@ -149,9 +149,38 @@ async function startServer() {
 
   if (!IS_PROD) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
     });
+
+    // Vite 8 injects /@vite/client even when hmr/ws are disabled in middlewareMode,
+    // which attempts a WebSocket connection to port 24678 and logs a closed error.
+    // Keep all genuine Vite client exports (updateStyle, removeStyle, etc.) and
+    // stub only the WebSocket transport calls so the browser console stays clean.
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result) {
+          next();
+          return;
+        }
+        const patched = result.code
+          .replace(/await\s+wsTransport\.connect\([^)]*\)/g, 'void 0')
+          .replace(/await\s+wsTransport\.disconnect\(\)/g, 'void 0')
+          .replace(/wsTransport\.send\([^)]*\)/g, 'void 0');
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(patched);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');

@@ -1,0 +1,464 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner-only profile metadata for a signed-in ClearPay Guard user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserHouseholdLink": {
+      "title": "UserHouseholdLink",
+      "description": "Reference to a household that a user owns or has joined.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "caregiver"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "householdId", "householdName", "role", "joinedAt"]
+    },
+    "CommunityReport": {
+      "title": "CommunityReport",
+      "description": "Public non-PII community scam incident report shared across Threat Radar users.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "Maharashtra",
+            "Delhi NCR",
+            "Karnataka",
+            "Tamil Nadu",
+            "Telangana",
+            "Uttar Pradesh",
+            "Gujarat",
+            "West Bengal",
+            "Rajasthan",
+            "Kerala"
+          ]
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "upi_collect",
+            "kyc_sms",
+            "digital_arrest",
+            "apk_remote",
+            "job_task",
+            "utility_cutoff"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["caution", "high", "critical"]
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "samplePattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "reportedCount": {
+          "type": "integer"
+        },
+        "avgLossInr": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorUid",
+        "isPublic",
+        "region",
+        "city",
+        "category",
+        "severity",
+        "headline",
+        "summary",
+        "samplePattern",
+        "reportedCount",
+        "avgLossInr",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunityReportConfirmation": {
+      "title": "CommunityReportConfirmation",
+      "description": "One-per-user confirmation vote on a community scam report.",
+      "type": "object",
+      "properties": {
+        "voterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["voterId", "createdAt"]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Shared family safety group root document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "memberCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "inviteCode", "memberCount", "createdAt", "updatedAt"]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "Point-lookup invite code mapping to a householdId for joining without listing households.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "householdId", "householdName", "createdAt"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Membership record granting access to a household's shared contacts, alerts, and blocklist.",
+      "type": "object",
+      "properties": {
+        "memberUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "caregiver"]
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["memberUid", "displayName", "role", "inviteCode", "joinedAt"]
+    },
+    "HouseholdContact": {
+      "title": "HouseholdContact",
+      "description": "Trusted family caregiver contact inside a private household.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "relation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "relation", "phone", "email", "createdAt"]
+    },
+    "HouseholdAlert": {
+      "title": "HouseholdAlert",
+      "description": "High-risk check shared with household caregivers for review.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "primaryIdentifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "detectedType": {
+          "type": "string",
+          "enum": ["upi", "call", "message", "url"]
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["high", "critical"]
+        },
+        "score": {
+          "type": "integer"
+        },
+        "verdictTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "reviewed": {
+          "type": "boolean"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "primaryIdentifier",
+        "detectedType",
+        "riskLevel",
+        "score",
+        "verdictTitle",
+        "summary",
+        "reviewed",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdWatchlistEntry": {
+      "title": "HouseholdWatchlistEntry",
+      "description": "Blocked or trusted identifier shared within a household.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "normalizedValue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["upi", "phone", "domain"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["blocked", "trusted"]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "value",
+        "normalizedValue",
+        "entityType",
+        "status",
+        "label",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile isolated per authenticated UID."
+    },
+    "/users/{uid}/householdLinks/{householdId}": {
+      "schema": { "$ref": "#/entities/UserHouseholdLink" },
+      "description": "Private index of households owned or joined by the user."
+    },
+    "/communityReports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommunityReport" },
+      "description": "Public non-PII crowd-sourced regional scam incident feed for Threat Radar."
+    },
+    "/communityReports/{reportId}/confirmations/{uid}": {
+      "schema": { "$ref": "#/entities/CommunityReportConfirmation" },
+      "description": "Atomic per-user confirmation vote preventing duplicate inflation of reportedCount."
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Private shared household safety group metadata."
+    },
+    "/householdInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Point-lookup invite code mapping (get only, no list) to join a household."
+    },
+    "/households/{householdId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Subcollection membership list governing access to all household subresources."
+    },
+    "/households/{householdId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/HouseholdContact" },
+      "description": "Household caregivers visible only to verified household members."
+    },
+    "/households/{householdId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/HouseholdAlert" },
+      "description": "High-risk alert log synced in real time across household members."
+    },
+    "/households/{householdId}/watchlist/{entryId}": {
+      "schema": { "$ref": "#/entities/HouseholdWatchlistEntry" },
+      "description": "Shared household blocklist and trusted list."
+    }
+  }
+}

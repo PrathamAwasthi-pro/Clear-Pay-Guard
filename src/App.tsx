@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Menu, PauseCircle, Plus } from 'lucide-react';
+import { Menu, Moon, PauseCircle, Plus, Sun } from 'lucide-react';
+import { useTheme } from './hooks/useTheme';
+import { useCloudSync } from './hooks/useCloudSync';
 import type {
   AnalysisResult,
   CallerClaim,
@@ -49,12 +51,20 @@ import { SafetyToolsView } from './components/SafetyToolsView';
 import { EmergencyCardView } from './components/EmergencyCardView';
 import { RecoveryTrackerView } from './components/RecoveryTrackerView';
 import { ScamDrillView } from './components/ScamDrillView';
+import { FamilyDashboardView } from './components/FamilyDashboardView';
+import {
+  loadHouseholdName,
+  loadReviewedAlertIds,
+  saveHouseholdName,
+  saveReviewedAlertIds,
+} from './utils/familySync';
 import { PauseVerifyModal } from './components/PauseVerifyModal';
 import { DisputePacketModal } from './components/DisputePacketModal';
 import { FamilyAlertModal } from './components/FamilyAlertModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const [activeView, setActiveView] = useState<NavView>('checker');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -72,6 +82,12 @@ export default function App() {
   );
   const [recoveryState, setRecoveryState] = useState<RecoveryState>(() =>
     loadRecoveryState()
+  );
+  const [householdName, setHouseholdName] = useState<string>(() =>
+    loadHouseholdName()
+  );
+  const [reviewedAlertIds, setReviewedAlertIds] = useState<string[]>(() =>
+    loadReviewedAlertIds()
   );
 
   const [inputValue, setInputValue] = useState('');
@@ -138,6 +154,14 @@ export default function App() {
   }, [recoveryState]);
 
   useEffect(() => {
+    saveHouseholdName(householdName);
+  }, [householdName]);
+
+  useEffect(() => {
+    saveReviewedAlertIds(reviewedAlertIds);
+  }, [reviewedAlertIds]);
+
+  useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
@@ -151,12 +175,24 @@ export default function App() {
     }, 3200);
   }, []);
 
+  const cloud = useCloudSync(notify);
+  const isCloudHouseholdActive = Boolean(cloud.user && cloud.activeHouseholdMeta);
+  const effectiveContacts = isCloudHouseholdActive ? cloud.cloudContacts : trustedContacts;
+  const effectiveWatchlist = isCloudHouseholdActive ? cloud.cloudWatchlist : watchlist;
+
+  // Sync active household name when switching or joining cloud household
+  useEffect(() => {
+    if (cloud.activeHouseholdMeta?.name) {
+      setHouseholdName(cloud.activeHouseholdMeta.name);
+    }
+  }, [cloud.activeHouseholdMeta?.id, cloud.activeHouseholdMeta?.name]);
+
   const runCheck = useCallback(
     (
       raw: string,
       checkMode: CheckMode,
       claim: CallerClaim,
-      activeWatchlist: WatchlistEntry[] = watchlist
+      activeWatchlist: WatchlistEntry[] = effectiveWatchlist
     ) => {
       const trimmed = raw.trim();
       if (!trimmed) {
@@ -171,9 +207,12 @@ export default function App() {
       const res = analyzeInput(trimmed, checkMode, activeWatchlist, claim);
       setCurrentResult(res);
       setHistory((prev) => [res, ...prev.filter((item) => item.id !== res.id)].slice(0, 60));
+      if (isCloudHouseholdActive && (res.riskLevel === 'high' || res.riskLevel === 'critical')) {
+        void cloud.shareAlert(res);
+      }
       return res;
     },
-    [watchlist]
+    [effectiveWatchlist, isCloudHouseholdActive, cloud.shareAlert]
   );
 
   const handleAnalyze = () => {
@@ -246,6 +285,14 @@ export default function App() {
     }
 
     setWatchlist(updatedWatchlist);
+    if (isCloudHouseholdActive) {
+      const savedEntry = updatedWatchlist.find(
+        (entry) => entry.entityType === resolvedType && entry.normalizedValue === normalized
+      );
+      if (savedEntry) {
+        void cloud.upsertWatchlist(savedEntry);
+      }
+    }
     // Re-evaluate current result against the updated watchlist immediately
     const refreshed = analyzeInput(
       result.rawInput,
@@ -272,7 +319,7 @@ export default function App() {
     if (!normalized) {
       return { error: 'Enter a valid UPI ID, phone number, or domain.' };
     }
-    const exists = watchlist.some(
+    const exists = effectiveWatchlist.some(
       (entry) =>
         entry.entityType === payload.entityType &&
         entry.normalizedValue === normalized
@@ -291,11 +338,21 @@ export default function App() {
       addedAt: new Date().toISOString(),
     };
     setWatchlist((prev) => [newEntry, ...prev]);
+    if (isCloudHouseholdActive) {
+      void cloud.upsertWatchlist(newEntry);
+    }
     notify(`Saved ${payload.value} as ${payload.status}.`);
     return {};
   };
 
   const handleToggleWatchlistStatus = (id: string) => {
+    const target = effectiveWatchlist.find((e) => e.id === id);
+    if (isCloudHouseholdActive && target) {
+      void cloud.upsertWatchlist({
+        ...target,
+        status: target.status === 'blocked' ? 'trusted' : 'blocked',
+      });
+    }
     setWatchlist((prev) =>
       prev.map((entry) =>
         entry.id === id
@@ -310,13 +367,16 @@ export default function App() {
   };
 
   const handleDeleteWatchlist = (id: string) => {
+    if (isCloudHouseholdActive) {
+      void cloud.removeWatchlist(id);
+    }
     setWatchlist((prev) => prev.filter((entry) => entry.id !== id));
     notify('Removed entry from watchlist.');
   };
 
   const handleImportWatchlist = (imported: WatchlistEntry[]): number => {
     const existingKeys = new Set(
-      watchlist.map((w) => `${w.entityType}:${w.normalizedValue}`)
+      effectiveWatchlist.map((w) => `${w.entityType}:${w.normalizedValue}`)
     );
     const uniqueNew = imported.filter((item) => {
       const key = `${item.entityType}:${item.normalizedValue}`;
@@ -326,11 +386,20 @@ export default function App() {
     });
     if (uniqueNew.length > 0) {
       setWatchlist((prev) => [...uniqueNew, ...prev]);
+      if (isCloudHouseholdActive) {
+        uniqueNew.slice(0, 20).forEach((entry) => {
+          void cloud.upsertWatchlist(entry);
+        });
+      }
     }
     return uniqueNew.length;
   };
 
   const handleAddContact = (contact: Omit<TrustedContact, 'id'>) => {
+    if (isCloudHouseholdActive) {
+      void cloud.addContact(contact);
+      return;
+    }
     const next: TrustedContact = {
       ...contact,
       id: `ct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -340,6 +409,10 @@ export default function App() {
   };
 
   const handleDeleteContact = (id: string) => {
+    if (isCloudHouseholdActive) {
+      void cloud.removeContact(id);
+      return;
+    }
     setTrustedContacts((prev) => prev.filter((c) => c.id !== id));
     notify('Removed trusted contact.');
   };
@@ -419,7 +492,7 @@ export default function App() {
         activeView={activeView}
         onSelectView={setActiveView}
         historyCount={history.length}
-        watchlistCount={watchlist.length}
+        watchlistCount={effectiveWatchlist.length}
         language={language}
         onLanguageChange={(next) => {
           setLanguage(next);
@@ -459,11 +532,27 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-pressed={isDark}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-2.5 py-2 text-xs font-semibold text-[#344054] transition-colors hover:bg-[#F7F8FA] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:px-3"
+            >
+              {isDark ? (
+                <Sun className="h-3.5 w-3.5 text-[#B45309]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-[#1E3A5F]" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
+            </button>
+
             {activeView === 'checker' ? (
               <button
                 type="button"
                 onClick={() => setPauseModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-semibold text-[#101828] transition-colors hover:bg-[#F7F8FA] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-semibold text-[#101828] transition-colors hover:bg-[#F7F8FA] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:px-3.5"
               >
                 <PauseCircle className="h-3.5 w-3.5 text-[#1E3A5F]" aria-hidden="true" />
                 <span>{t.actions.pauseVerify}</span>
@@ -475,7 +564,7 @@ export default function App() {
                   setActiveView('checker');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#162B47] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#162B47] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] sm:px-3.5"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.actions.newCheck}</span>
@@ -584,8 +673,17 @@ export default function App() {
           {activeView === 'radar' && (
             <ThreatRadarView
               localIncidents={localIncidents}
+              communityIncidents={cloud.communityReports}
+              communityStatus={cloud.communityStatus}
               referenceIncidents={REFERENCE_REGIONAL_INCIDENTS}
+              isDark={isDark}
+              isSignedIn={Boolean(cloud.user)}
+              currentUserUid={cloud.user?.uid || null}
+              onSignIn={() => void cloud.signIn()}
               onAddLocalIncident={handleAddLocalIncident}
+              onPublishCommunityReport={cloud.publishReport}
+              onConfirmCommunityReport={(id) => void cloud.confirmReport(id)}
+              onDeleteCommunityReport={(id) => void cloud.removeReport(id)}
               onInspectPattern={(pattern) => {
                 setInputValue(pattern);
                 setMode('auto');
@@ -599,6 +697,7 @@ export default function App() {
 
           {activeView === 'tools' && (
             <SafetyToolsView
+              watchlist={effectiveWatchlist}
               onSendToChecker={(val) => {
                 setInputValue(val);
                 setMode('auto');
@@ -610,7 +709,9 @@ export default function App() {
             />
           )}
 
-          {activeView === 'emergency' && <EmergencyCardView />}
+          {activeView === 'emergency' && (
+            <EmergencyCardView trustedContacts={effectiveContacts} />
+          )}
 
           {activeView === 'recovery' && (
             <RecoveryTrackerView
@@ -620,7 +721,7 @@ export default function App() {
             />
           )}
 
-          {activeView === 'drill' && <ScamDrillView />}
+          {activeView === 'drill' && <ScamDrillView language={language} />}
 
           {activeView === 'log' && (
             <CheckLogView
@@ -635,7 +736,7 @@ export default function App() {
 
           {activeView === 'watchlist' && (
             <WatchlistView
-              entries={watchlist}
+              entries={effectiveWatchlist}
               onAdd={handleManualAddWatchlist}
               onImportEntries={handleImportWatchlist}
               onToggleStatus={handleToggleWatchlistStatus}
@@ -645,8 +746,85 @@ export default function App() {
             />
           )}
 
+          {activeView === 'family' && (
+            <FamilyDashboardView
+              householdName={householdName}
+              onHouseholdNameChange={setHouseholdName}
+              onCommitHouseholdName={(nextName) => {
+                if (
+                  isCloudHouseholdActive &&
+                  cloud.activeHouseholdMeta?.ownerId === cloud.user?.uid &&
+                  nextName.trim()
+                ) {
+                  void cloud.renameHousehold(nextName);
+                }
+              }}
+              contacts={effectiveContacts}
+              onAddContact={handleAddContact}
+              onDeleteContact={handleDeleteContact}
+              watchlist={effectiveWatchlist}
+              history={history}
+              reviewedIds={reviewedAlertIds}
+              onToggleReviewed={(id) => {
+                setReviewedAlertIds((prev) =>
+                  prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev]
+                );
+              }}
+              onBlockIdentifier={(val, type, label) => {
+                const res = handleManualAddWatchlist({
+                  value: val,
+                  entityType: type,
+                  status: 'blocked',
+                  label,
+                  notes: 'Blocked from Family Safety Dashboard.',
+                });
+                if (res.error) notify(res.error);
+              }}
+              onImportHousehold={({ householdName: nextName, contacts: impContacts, watchlist: impWl }) => {
+                if (nextName) setHouseholdName(nextName);
+                const existingPhones = new Set(
+                  effectiveContacts.map((c) => `${c.name.toLowerCase()}:${c.phone.trim()}`)
+                );
+                const newContacts = impContacts.filter((c) => {
+                  const key = `${c.name.toLowerCase()}:${c.phone.trim()}`;
+                  if (existingPhones.has(key)) return false;
+                  existingPhones.add(key);
+                  return true;
+                });
+                if (newContacts.length > 0) {
+                  if (isCloudHouseholdActive) {
+                    newContacts.slice(0, 15).forEach((ct) => {
+                      void cloud.addContact(ct);
+                    });
+                  } else {
+                    setTrustedContacts((prev) => [...prev, ...newContacts]);
+                  }
+                }
+                const watchlistAdded = handleImportWatchlist(impWl);
+                return { contactsAdded: newContacts.length, watchlistAdded };
+              }}
+              onNotify={notify}
+              cloudUserEmail={cloud.user?.email || null}
+              cloudAuthBusy={cloud.authBusy}
+              onCloudSignIn={() => void cloud.signIn()}
+              onCloudSignOut={() => void cloud.signOutUser()}
+              cloudHouseholdLinks={cloud.householdLinks}
+              activeHouseholdMeta={cloud.activeHouseholdMeta}
+              cloudMembers={cloud.cloudMembers}
+              cloudAlerts={cloud.cloudAlerts}
+              cloudHouseholdBusy={cloud.householdBusy}
+              cloudHouseholdError={cloud.householdError}
+              onCreateCloudHousehold={(name) => void cloud.createHousehold(name)}
+              onJoinCloudHousehold={(code) => void cloud.joinHousehold(code)}
+              onSwitchCloudHousehold={(id) => cloud.setActiveHouseholdId(id)}
+              onToggleCloudAlertReviewed={(alertId, nextReviewed) =>
+                void cloud.toggleAlertReviewed(alertId, nextReviewed)
+              }
+            />
+          )}
+
           {activeView === 'guide' && (
-            <ScamGuideView onTestPlaybook={handleTestPlaybook} />
+            <ScamGuideView language={language} onTestPlaybook={handleTestPlaybook} />
           )}
         </main>
       </div>
@@ -670,7 +848,7 @@ export default function App() {
 
       <FamilyAlertModal
         context={familyAlertContext}
-        contacts={trustedContacts}
+        contacts={effectiveContacts}
         onAddContact={handleAddContact}
         onDeleteContact={handleDeleteContact}
         onClose={() => setFamilyAlertContext(null)}

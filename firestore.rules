@@ -1,0 +1,446 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 8 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isHouseholdMember(householdId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
+    }
+
+    function isHouseholdOwner(householdId) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints (Anti-Update-Gap) ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'displayName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserHouseholdLink(data) {
+      return data.keys().hasAll(['ownerId', 'householdId', 'householdName', 'role', 'joinedAt']) &&
+        data.keys().hasOnly(['ownerId', 'householdId', 'householdName', 'role', 'joinedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.householdId) &&
+        data.householdName is string && data.householdName.size() >= 1 && data.householdName.size() <= 60 &&
+        (data.role == 'owner' || data.role == 'caregiver') &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidCommunityReport(data) {
+      return data.keys().hasAll([
+          'authorUid', 'isPublic', 'region', 'city', 'category', 'severity',
+          'headline', 'summary', 'samplePattern', 'reportedCount', 'avgLossInr',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorUid', 'isPublic', 'region', 'city', 'category', 'severity',
+          'headline', 'summary', 'samplePattern', 'reportedCount', 'avgLossInr',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.authorUid) &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.region in [
+          'Maharashtra', 'Delhi NCR', 'Karnataka', 'Tamil Nadu', 'Telangana',
+          'Uttar Pradesh', 'Gujarat', 'West Bengal', 'Rajasthan', 'Kerala'
+        ] &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+        data.category in [
+          'upi_collect', 'kyc_sms', 'digital_arrest',
+          'apk_remote', 'job_task', 'utility_cutoff'
+        ] &&
+        data.severity in ['caution', 'high', 'critical'] &&
+        data.headline is string && data.headline.size() >= 4 && data.headline.size() <= 140 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 320 &&
+        data.samplePattern is string && data.samplePattern.size() >= 1 && data.samplePattern.size() <= 280 &&
+        data.reportedCount is int && data.reportedCount >= 1 && data.reportedCount <= 100000 &&
+        data.avgLossInr is int && data.avgLossInr >= 0 && data.avgLossInr <= 50000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConfirmation(data) {
+      return data.keys().hasAll(['voterId', 'createdAt']) &&
+        data.keys().hasOnly(['voterId', 'createdAt']) &&
+        isValidId(data.voterId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHousehold(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'inviteCode', 'memberCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'inviteCode', 'memberCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        isValidInviteCode(data.inviteCode) &&
+        data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 25 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdInvite(data) {
+      return data.keys().hasAll(['ownerId', 'householdId', 'householdName', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'householdId', 'householdName', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.householdId) &&
+        data.householdName is string && data.householdName.size() >= 1 && data.householdName.size() <= 60 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHouseholdMember(data) {
+      return data.keys().hasAll(['memberUid', 'displayName', 'role', 'inviteCode', 'joinedAt']) &&
+        data.keys().hasOnly(['memberUid', 'displayName', 'role', 'inviteCode', 'joinedAt']) &&
+        isValidId(data.memberUid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (data.role == 'owner' || data.role == 'caregiver') &&
+        isValidInviteCode(data.inviteCode) &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidHouseholdContact(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'relation', 'phone', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'relation', 'phone', 'email', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.relation is string && data.relation.size() >= 1 && data.relation.size() <= 40 &&
+        data.phone is string && data.phone.size() <= 32 &&
+        data.email is string && data.email.size() <= 120 &&
+        (data.phone.size() > 0 || data.email.size() > 0) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHouseholdAlert(data) {
+      return data.keys().hasAll([
+          'ownerId', 'primaryIdentifier', 'detectedType', 'riskLevel',
+          'score', 'verdictTitle', 'summary', 'reviewed', 'reviewedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'primaryIdentifier', 'detectedType', 'riskLevel',
+          'score', 'verdictTitle', 'summary', 'reviewed', 'reviewedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.primaryIdentifier is string && data.primaryIdentifier.size() >= 1 && data.primaryIdentifier.size() <= 180 &&
+        data.detectedType in ['upi', 'call', 'message', 'url'] &&
+        data.riskLevel in ['high', 'critical'] &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        data.verdictTitle is string && data.verdictTitle.size() >= 1 && data.verdictTitle.size() <= 140 &&
+        data.summary is string && data.summary.size() <= 320 &&
+        data.reviewed is bool &&
+        data.reviewedBy is string && data.reviewedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdWatchlistEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'value', 'normalizedValue', 'entityType',
+          'status', 'label', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'value', 'normalizedValue', 'entityType',
+          'status', 'label', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.value is string && data.value.size() >= 1 && data.value.size() <= 180 &&
+        data.normalizedValue is string && data.normalizedValue.size() >= 1 && data.normalizedValue.size() <= 180 &&
+        data.entityType in ['upi', 'phone', 'domain'] &&
+        data.status in ['blocked', 'trusted'] &&
+        data.label is string && data.label.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 240 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---- /users/{uid} (Private Owner-Only Profile) ----
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid;
+
+      match /householdLinks/{householdId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(householdId) && request.auth.uid == uid;
+        allow list: if isSignedIn() && isValidId(uid) && resource.data.ownerId == request.auth.uid && request.auth.uid == uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(uid) &&
+          isValidId(householdId) &&
+          request.auth.uid == uid &&
+          isValidUserHouseholdLink(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().householdId == householdId &&
+          incoming().joinedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/households/$(householdId)/members/$(uid));
+        allow update: if isVerifiedUser() &&
+          isValidId(uid) &&
+          isValidId(householdId) &&
+          request.auth.uid == uid &&
+          isValidUserHouseholdLink(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().householdId == existing().householdId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['householdName']);
+        allow delete: if isVerifiedUser() && isValidId(uid) && isValidId(householdId) && request.auth.uid == uid;
+      }
+    }
+
+    // ---- /communityReports/{reportId} (Public Non-PII Scam Feed) ----
+    match /communityReports/{reportId} {
+      allow get: if isValidId(reportId) && existing().isPublic == true;
+      allow list: if resource.data.isPublic == true;
+      allow create: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidCommunityReport(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().reportedCount == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidCommunityReport(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().authorUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'summary', 'samplePattern', 'avgLossInr', 'updatedAt'])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['reportedCount', 'updatedAt']) &&
+            incoming().reportedCount == existing().reportedCount + 1 &&
+            !exists(/databases/$(database)/documents/communityReports/$(reportId)/confirmations/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/communityReports/$(reportId)/confirmations/$(request.auth.uid))
+          )
+        );
+      allow delete: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        existing().authorUid == request.auth.uid;
+
+      match /confirmations/{uid} {
+        allow get: if isSignedIn() && isValidId(reportId) && isValidId(uid) && request.auth.uid == uid;
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidId(reportId) &&
+          isValidId(uid) &&
+          request.auth.uid == uid &&
+          isValidConfirmation(incoming()) &&
+          incoming().voterId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/communityReports/$(reportId)) &&
+          getAfter(/databases/$(database)/documents/communityReports/$(reportId)).data.reportedCount ==
+            get(/databases/$(database)/documents/communityReports/$(reportId)).data.reportedCount + 1;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- /householdInvites/{inviteCode} (Point-Lookup Only, No Listing) ----
+    match /householdInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidInviteCode(inviteCode) &&
+        isValidHouseholdInvite(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/households/$(incoming().householdId)).data.ownerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/households/$(incoming().householdId)).data.inviteCode == inviteCode;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidInviteCode(inviteCode) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- /households/{householdId} (Private Family Group) ----
+    match /households/{householdId} {
+      allow get: if isSignedIn() && isValidId(householdId) &&
+        (existing().ownerId == request.auth.uid || isHouseholdMember(householdId));
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(householdId) &&
+        isValidHousehold(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberCount == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid)) &&
+        existsAfter(/databases/$(database)/documents/householdInvites/$(incoming().inviteCode));
+      allow update: if isVerifiedUser() &&
+        isValidId(householdId) &&
+        isValidHousehold(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']) &&
+            incoming().memberCount == existing().memberCount + 1 &&
+            !exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid))
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(householdId) && existing().ownerId == request.auth.uid;
+
+      // Members subcollection (Master Gate source of truth)
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(householdId) && isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isHouseholdMember(householdId));
+        allow list: if isHouseholdMember(householdId);
+        allow create: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(memberUid) &&
+          request.auth.uid == memberUid &&
+          isValidHouseholdMember(incoming()) &&
+          incoming().memberUid == request.auth.uid &&
+          incoming().joinedAt == request.time &&
+          (
+            (
+              incoming().role == 'owner' &&
+              getAfter(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/households/$(householdId)).data.inviteCode == incoming().inviteCode
+            ) ||
+            (
+              incoming().role == 'caregiver' &&
+              exists(/databases/$(database)/documents/households/$(householdId)) &&
+              get(/databases/$(database)/documents/households/$(householdId)).data.inviteCode == incoming().inviteCode &&
+              getAfter(/databases/$(database)/documents/households/$(householdId)).data.memberCount ==
+                get(/databases/$(database)/documents/households/$(householdId)).data.memberCount + 1
+            )
+          );
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isHouseholdOwner(householdId));
+      }
+
+      // Trusted caregiver contacts (PII — strictly household members only)
+      match /contacts/{contactId} {
+        allow get: if isValidId(householdId) && isValidId(contactId) && isHouseholdMember(householdId);
+        allow list: if isHouseholdMember(householdId);
+        allow create: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(contactId) &&
+          isValidHouseholdContact(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isHouseholdMember(householdId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(contactId) &&
+          isHouseholdMember(householdId);
+      }
+
+      // High-risk alert log shared inside household
+      match /alerts/{alertId} {
+        allow get: if isValidId(householdId) && isValidId(alertId) && isHouseholdMember(householdId);
+        allow list: if isHouseholdMember(householdId);
+        allow create: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(alertId) &&
+          isValidHouseholdAlert(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isHouseholdMember(householdId);
+        allow update: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(alertId) &&
+          isValidHouseholdAlert(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['reviewed', 'reviewedBy', 'updatedAt']) &&
+          (
+            (incoming().reviewed == true && incoming().reviewedBy == request.auth.uid) ||
+            (incoming().reviewed == false && incoming().reviewedBy == '')
+          ) &&
+          isHouseholdMember(householdId);
+        allow delete: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(alertId) &&
+          isHouseholdMember(householdId) &&
+          (existing().ownerId == request.auth.uid || isHouseholdOwner(householdId));
+      }
+
+      // Shared blocklist / trusted watchlist inside household
+      match /watchlist/{entryId} {
+        allow get: if isValidId(householdId) && isValidId(entryId) && isHouseholdMember(householdId);
+        allow list: if isHouseholdMember(householdId);
+        allow create: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(entryId) &&
+          isValidHouseholdWatchlistEntry(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isHouseholdMember(householdId);
+        allow update: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(entryId) &&
+          isValidHouseholdWatchlistEntry(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'label', 'notes', 'updatedAt']) &&
+          isHouseholdMember(householdId);
+        allow delete: if isVerifiedUser() &&
+          isValidId(householdId) &&
+          isValidId(entryId) &&
+          isHouseholdMember(householdId);
+      }
+    }
+  }
+}
