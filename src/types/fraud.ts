@@ -14,6 +14,7 @@ export type CallerClaim =
 
 export type NavView =
   | 'checker'
+  | 'alert_feed'
   | 'upi_scanner'
   | 'caller_sms'
   | 'radar'
@@ -93,6 +94,7 @@ export interface AnalysisResult {
     value: string;
     label: string;
   };
+  databaseMatchCount?: number;
   isSample?: boolean;
 }
 

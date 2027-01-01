@@ -9,6 +9,8 @@ import type {
   RiskSignal,
   WatchlistEntry,
 } from '../types/fraud';
+import type { RegionalIncident } from '../data/threatData';
+import { matchScamDatabases } from './scamDatabaseMatcher';
 
 const KNOWN_UPI_HANDLES = new Set([
   'okaxis',
@@ -1356,7 +1358,8 @@ export function analyzeInput(
   rawInput: string,
   mode: CheckMode = 'auto',
   watchlist: WatchlistEntry[] = [],
-  callerClaim: CallerClaim = 'unknown'
+  callerClaim: CallerClaim = 'unknown',
+  communityReports: RegionalIncident[] = []
 ): AnalysisResult {
   const cleaned = rawInput.trim();
   const detectedType: DetectedType =
@@ -1392,7 +1395,40 @@ export function analyzeInput(
     watchlistMatch = res.watchlistMatch;
   }
 
+  // Cross-check against known scam database and live community alerts
+  const dbMatches = matchScamDatabases(cleaned, communityReports);
+  for (const match of dbMatches.slice(0, 4)) {
+    const isVerified =
+      match.source === 'reference_db' || match.source === 'community_verified';
+    addSignal(signals, {
+      severity: match.severity === 'critical' || isVerified ? 'critical' : 'high',
+      category:
+        match.source === 'reference_db'
+          ? 'Known Scam DB'
+          : match.source === 'community_verified'
+            ? 'Community Verified'
+            : 'Community Alert',
+      title: match.title,
+      explanation: match.summary,
+      evidence: match.matchedValue,
+      weight:
+        match.source === 'reference_db'
+          ? 75
+          : match.source === 'community_verified'
+            ? 68
+            : 44,
+    });
+  }
+
   let rawScore = signals.reduce((sum, s) => sum + s.weight, 0);
+
+  if (dbMatches.some((m) => m.source === 'reference_db')) {
+    rawScore = Math.max(rawScore, 88);
+  } else if (dbMatches.some((m) => m.source === 'community_verified')) {
+    rawScore = Math.max(rawScore, 82);
+  } else if (dbMatches.length > 0) {
+    rawScore = Math.max(rawScore, 52);
+  }
 
   if (watchlistMatch?.status === 'blocked') {
     addSignal(signals, {
@@ -1413,7 +1449,7 @@ export function analyzeInput(
       evidence: watchlistMatch.value,
       weight: 0,
     });
-    if (rawScore < 45) {
+    if (rawScore < 45 && dbMatches.length === 0) {
       rawScore = Math.max(0, rawScore - 15);
     }
   }
@@ -1426,12 +1462,18 @@ export function analyzeInput(
     watchlistMatch?.status === 'blocked'
   );
 
-  // Sort signals: watchlist match first, then critical -> high -> warning -> info
+  // Sort signals: watchlist & database matches first, then critical -> high -> warning -> info
   const order: Record<string, number> = { critical: 0, high: 1, warning: 2, info: 3 };
   signals.sort((a, b) => {
-    const aWatch = a.category === 'Watchlist' && a.severity === 'critical' ? -1 : 0;
-    const bWatch = b.category === 'Watchlist' && b.severity === 'critical' ? -1 : 0;
-    if (aWatch !== bWatch) return aWatch - bWatch;
+    const priority = (s: RiskSignal) =>
+      s.category === 'Watchlist' && s.severity === 'critical'
+        ? -2
+        : s.category === 'Known Scam DB' || s.category === 'Community Verified'
+          ? -1
+          : 0;
+    const pa = priority(a);
+    const pb = priority(b);
+    if (pa !== pb) return pa - pb;
     return (order[a.severity] ?? 4) - (order[b.severity] ?? 4);
   });
 
@@ -1451,6 +1493,7 @@ export function analyzeInput(
     decodedFields,
     extractedEntities,
     nextSteps: buildNextSteps(detectedType, riskLevel),
+    databaseMatchCount: dbMatches.length,
     watchlistMatch: watchlistMatch
       ? {
           id: watchlistMatch.id,

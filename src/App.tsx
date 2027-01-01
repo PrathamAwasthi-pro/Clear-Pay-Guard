@@ -53,6 +53,10 @@ import { RecoveryTrackerView } from './components/RecoveryTrackerView';
 import { ScamDrillView } from './components/ScamDrillView';
 import { FamilyDashboardView } from './components/FamilyDashboardView';
 import {
+  ScamAlertFeedView,
+  type AlertReportDraft,
+} from './components/ScamAlertFeedView';
+import {
   loadHouseholdName,
   loadReviewedAlertIds,
   saveHouseholdName,
@@ -104,6 +108,7 @@ export default function App() {
   const [csSender, setCsSender] = useState('');
   const [csMessage, setCsMessage] = useState('');
   const [csClaim, setCsClaim] = useState<CallerClaim>('unknown');
+  const [alertDraft, setAlertDraft] = useState<AlertReportDraft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -204,7 +209,13 @@ export default function App() {
         return null;
       }
       setValidationError('');
-      const res = analyzeInput(trimmed, checkMode, activeWatchlist, claim);
+      const res = analyzeInput(
+        trimmed,
+        checkMode,
+        activeWatchlist,
+        claim,
+        cloud.communityReports
+      );
       setCurrentResult(res);
       setHistory((prev) => [res, ...prev.filter((item) => item.id !== res.id)].slice(0, 60));
       if (isCloudHouseholdActive && (res.riskLevel === 'high' || res.riskLevel === 'critical')) {
@@ -212,7 +223,7 @@ export default function App() {
       }
       return res;
     },
-    [effectiveWatchlist, isCloudHouseholdActive, cloud.shareAlert]
+    [effectiveWatchlist, isCloudHouseholdActive, cloud.shareAlert, cloud.communityReports]
   );
 
   const handleAnalyze = () => {
@@ -298,7 +309,8 @@ export default function App() {
       result.rawInput,
       result.detectedType === 'url' ? 'auto' : result.detectedType,
       updatedWatchlist,
-      result.callerClaim || 'unknown'
+      result.callerClaim || 'unknown',
+      cloud.communityReports
     );
     setCurrentResult(refreshed);
     notify(
@@ -493,6 +505,7 @@ export default function App() {
         onSelectView={setActiveView}
         historyCount={history.length}
         watchlistCount={effectiveWatchlist.length}
+        communityCount={cloud.communityReports.length}
         language={language}
         onLanguageChange={(next) => {
           setLanguage(next);
@@ -597,6 +610,68 @@ export default function App() {
               onOpenDisputePacket={setDisputeContext}
               onOpenFamilyAlert={setFamilyAlertContext}
               onInspectEntity={handleInspectEntity}
+              watchlist={effectiveWatchlist}
+              communityReports={cloud.communityReports}
+              onReportToCommunity={(res) => {
+                const publicSignal = res.signals.find((s) => s.category !== 'Watchlist');
+                const draftHeadline =
+                  res.verdictTitle.toLowerCase().includes('watchlist') && publicSignal
+                    ? publicSignal.title
+                    : `${res.verdictTitle}: ${res.primaryIdentifier.slice(0, 60)}`;
+                const draftSummary =
+                  res.summary.toLowerCase().includes('watchlist') && publicSignal
+                    ? publicSignal.explanation
+                    : res.summary;
+                setAlertDraft({
+                  category:
+                    res.detectedType === 'upi'
+                      ? 'upi_collect'
+                      : res.detectedType === 'call'
+                        ? 'digital_arrest'
+                        : 'kyc_sms',
+                  headline: draftHeadline.slice(0, 120),
+                  samplePattern: res.primaryIdentifier || res.rawInput.slice(0, 180),
+                  summary: draftSummary.slice(0, 400),
+                });
+                setActiveView('alert_feed');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onNotify={notify}
+            />
+          )}
+
+          {activeView === 'alert_feed' && (
+            <ScamAlertFeedView
+              communityIncidents={cloud.communityReports}
+              localIncidents={localIncidents}
+              referenceIncidents={REFERENCE_REGIONAL_INCIDENTS}
+              communityStatus={cloud.communityStatus}
+              isSignedIn={Boolean(cloud.user)}
+              currentUserUid={cloud.user?.uid || null}
+              draftReport={alertDraft}
+              onClearDraft={() => setAlertDraft(null)}
+              onSignIn={() => void cloud.signIn()}
+              onPublishCommunityReport={cloud.publishReport}
+              onAddLocalIncident={handleAddLocalIncident}
+              onConfirmCommunityReport={(id) => void cloud.confirmReport(id)}
+              onDeleteCommunityReport={(id) => void cloud.removeReport(id)}
+              onInspectPattern={(pattern) => {
+                setInputValue(pattern);
+                setMode('auto');
+                setActiveView('checker');
+                runCheck(pattern, 'auto', 'unknown');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onBlockIdentifier={(val, entityType, label) => {
+                const res = handleManualAddWatchlist({
+                  value: val,
+                  entityType,
+                  status: 'blocked',
+                  label,
+                  notes: 'Blocked from Community Scam Alert Feed.',
+                });
+                if (res.error) notify(res.error);
+              }}
               onNotify={notify}
             />
           )}

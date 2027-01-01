@@ -17,6 +17,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
 export interface TranslationPack {
   nav: {
     checker: string;
+    alert_feed: string;
     upi_scanner: string;
     caller_sms: string;
     radar: string;
@@ -68,6 +69,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
   en: {
     nav: {
       checker: 'Pre-Check',
+      alert_feed: 'Alert Feed',
       upi_scanner: 'UPI & QR Scan',
       caller_sms: 'Caller & SMS',
       radar: 'Threat Radar',
@@ -122,6 +124,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
   hi: {
     nav: {
       checker: 'प्री-चेक',
+      alert_feed: 'अलर्ट फ़ीड',
       upi_scanner: 'UPI और QR स्कैन',
       caller_sms: 'कॉल और SMS',
       radar: 'खतरा रडार',
@@ -176,6 +179,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
   mr: {
     nav: {
       checker: 'प्री-चेक',
+      alert_feed: 'अलर्ट फीड',
       upi_scanner: 'UPI व QR स्कॅन',
       caller_sms: 'कॉल व SMS',
       radar: 'धोका रडार',
@@ -230,6 +234,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
   ta: {
     nav: {
       checker: 'முன்-சோதனை',
+      alert_feed: 'எச்சரிக்கை ஊட்டம்',
       upi_scanner: 'UPI & QR ஸ்கேன்',
       caller_sms: 'அழைப்பு & SMS',
       radar: 'அச்சுறுத்தல் ரேடார்',
@@ -284,6 +289,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
   te: {
     nav: {
       checker: 'ప్రీ-చెక్',
+      alert_feed: 'హెచ్చరిక ఫీడ్',
       upi_scanner: 'UPI & QR స్కాన్',
       caller_sms: 'కాల్ & SMS',
       radar: 'ముప్పు రాడార్',
@@ -338,6 +344,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationPack> = {
   bn: {
     nav: {
       checker: 'প্রি-চেক',
+      alert_feed: 'সতর্কতা ফিড',
       upi_scanner: 'UPI ও QR স্ক্যান',
       caller_sms: 'কল ও SMS',
       radar: 'হুমকি রাডার',

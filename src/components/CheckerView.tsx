@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Ban,
   Check,
   CheckCircle2,
   ClipboardPaste,
   Copy,
+  Database,
   FileWarning,
+  Megaphone,
   PauseCircle,
   RotateCcw,
   ShieldCheck,
@@ -17,10 +19,12 @@ import type {
   CheckMode,
   DisputeReportContext,
   QuickSample,
+  WatchlistEntry,
 } from '../types/fraud';
+import type { RegionalIncident } from '../data/threatData';
 import type { AppLanguage, TranslationPack } from '../i18n/translations';
 import { QUICK_SAMPLES } from '../data/samples';
-import { formatReportText } from '../utils/analyzer';
+import { analyzeInput, formatReportText } from '../utils/analyzer';
 import { RISK_META, SEVERITY_META, TYPE_META } from './RiskUI';
 import { ScreenshotOcrButton } from './ScreenshotOcrButton';
 import { SpeakWarningButton } from './SpeakWarningButton';
@@ -44,6 +48,9 @@ interface CheckerViewProps {
   onOpenDisputePacket: (ctx: DisputeReportContext) => void;
   onOpenFamilyAlert: (ctx: DisputeReportContext) => void;
   onInspectEntity: (value: string, type: 'upi' | 'url' | 'phone') => void;
+  onReportToCommunity?: (result: AnalysisResult) => void;
+  watchlist?: WatchlistEntry[];
+  communityReports?: RegionalIncident[];
   onNotify: (msg: string) => void;
 }
 
@@ -83,9 +90,28 @@ export function CheckerView({
   onOpenDisputePacket,
   onOpenFamilyAlert,
   onInspectEntity,
+  onReportToCommunity,
+  watchlist = [],
+  communityReports = [],
   onNotify,
 }: CheckerViewProps) {
   const [copied, setCopied] = useState(false);
+  const [livePreview, setLivePreview] = useState<AnalysisResult | null>(null);
+
+  // Real-time debounced scan against heuristics, known scam DB, watchlist, and community reports
+  useEffect(() => {
+    const trimmed = inputValue.trim();
+    if (trimmed.length < 4) {
+      setLivePreview(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLivePreview(
+        analyzeInput(trimmed, mode, watchlist, callerClaim, communityReports)
+      );
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [inputValue, mode, callerClaim, watchlist, communityReports]);
 
   const handlePaste = async () => {
     try {
@@ -142,7 +168,7 @@ export function CheckerView({
           Check before you pay, call back, or click
         </h1>
         <p className="mt-1.5 text-[15px] leading-relaxed text-[#475467]">
-          Paste a UPI payment link or ID, a suspicious caller number, a web link, or an urgent SMS / WhatsApp message to inspect common fraud patterns locally.
+          Paste a UPI payment link or ID, a suspicious caller number, a web link, or an urgent SMS / WhatsApp message to scan in real time against known scam databases and verified community warnings.
         </p>
       </div>
 
@@ -252,6 +278,62 @@ export function CheckerView({
                 {validationError}
               </p>
             )}
+
+            {/* Real-Time Live Risk Scan Preview */}
+            {livePreview && (
+              <div
+                data-testid="live-scan-preview"
+                aria-live="polite"
+                className={`mt-3 flex flex-col gap-2.5 rounded-lg border px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between ${RISK_META[livePreview.riskLevel].bgClass} ${RISK_META[livePreview.riskLevel].borderClass}`}
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                    <span className={`inline-flex items-center gap-1 font-semibold ${RISK_META[livePreview.riskLevel].textClass}`}>
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Live Scan · {t.risk[livePreview.riskLevel]}</span>
+                    </span>
+                    <span aria-hidden="true" className="text-[#98A2B3]">·</span>
+                    <span className="font-medium text-[#344054]">
+                      {TYPE_META[livePreview.detectedType].label}
+                    </span>
+                    {(livePreview.databaseMatchCount || 0) > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-[#98A2B3]">·</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#B91C1C]">
+                          <Database className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>
+                            {livePreview.databaseMatchCount} scam DB / community match
+                            {livePreview.databaseMatchCount === 1 ? '' : 'es'}
+                          </span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-xs font-medium text-[#101828] truncate">
+                    {livePreview.verdictTitle} — {livePreview.verdictAction}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-3">
+                  <div className="text-right">
+                    <p className={`font-mono text-lg font-semibold leading-none tabular-nums ${RISK_META[livePreview.riskLevel].textClass}`}>
+                      {livePreview.score}
+                      <span className="text-xs font-normal text-[#667085]">/100</span>
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-medium text-[#667085]">
+                      Live score
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onAnalyze}
+                    className="rounded-md border border-[#D0D5DD] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#101828] hover:bg-[#F7F8FA] whitespace-nowrap"
+                  >
+                    Full Report
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -343,6 +425,18 @@ export function CheckerView({
                         {result.watchlistMatch.status === 'blocked'
                           ? 'Blocked on your watchlist'
                           : 'Trusted on your watchlist'}
+                      </span>
+                    </>
+                  )}
+                  {(result.databaseMatchCount || 0) > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#B91C1C]">
+                        <Database className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          {result.databaseMatchCount} known scam DB match
+                          {result.databaseMatchCount === 1 ? '' : 'es'}
+                        </span>
                       </span>
                     </>
                   )}
@@ -439,6 +533,17 @@ export function CheckerView({
                 >
                   <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Block on Watchlist</span>
+                </button>
+              )}
+
+              {onReportToCommunity && result.riskLevel !== 'low' && (
+                <button
+                  type="button"
+                  onClick={() => onReportToCommunity(result)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-medium text-[#1E3A5F] transition-colors hover:bg-[#F7F8FA] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                >
+                  <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Report to Community</span>
                 </button>
               )}
 

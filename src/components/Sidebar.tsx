@@ -5,6 +5,7 @@ import {
   GraduationCap,
   History,
   ListChecks,
+  Megaphone,
   PhoneCall,
   QrCode,
   Radar,
@@ -27,6 +28,7 @@ interface SidebarProps {
   onSelectView: (view: NavView) => void;
   historyCount: number;
   watchlistCount: number;
+  communityCount?: number;
   language: AppLanguage;
   onLanguageChange: (lang: AppLanguage) => void;
   t: TranslationPack;
@@ -39,6 +41,7 @@ const NAV_ITEMS: Array<{
   Icon: typeof ShieldCheck;
 }> = [
   { id: 'checker', Icon: ShieldCheck },
+  { id: 'alert_feed', Icon: Megaphone },
   { id: 'upi_scanner', Icon: QrCode },
   { id: 'caller_sms', Icon: PhoneCall },
   { id: 'radar', Icon: Radar },
@@ -57,6 +60,7 @@ export function Sidebar({
   onSelectView,
   historyCount,
   watchlistCount,
+  communityCount = 0,
   language,
   onLanguageChange,
   t,
@@ -96,7 +100,13 @@ export function Sidebar({
           {NAV_ITEMS.map(({ id, Icon }) => {
             const active = activeView === id;
             const count =
-              id === 'log' ? historyCount : id === 'watchlist' ? watchlistCount : undefined;
+              id === 'log'
+                ? historyCount
+                : id === 'watchlist'
+                  ? watchlistCount
+                  : id === 'alert_feed' && communityCount > 0
+                    ? communityCount
+                    : undefined;
             const label = t.nav[id];
             return (
               <li key={id}>

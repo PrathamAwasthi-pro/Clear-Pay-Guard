@@ -156,9 +156,11 @@ html.dark .ring-offset-1 { --tw-ring-offset-color: #111A2B; }
 html.dark .hover\:bg-\[\#F7F8FA\]:hover { background-color: #162236; }
 html.dark .hover\:bg-\[\#F9FAFB\]:hover { background-color: #162236; }
 html.dark .hover\:bg-\[\#F2F4F7\]:hover { background-color: #202E46; }
+html.dark .hover\:bg-\[\#E4E7EC\]:hover { background-color: #2A3A54; }
 html.dark .hover\:bg-\[\#EFF4F8\]:hover { background-color: #213450; }
 html.dark .hover\:bg-\[\#162B47\]:hover { background-color: #1D3D66; }
 html.dark .hover\:bg-\[\#F0FDF4\]:hover { background-color: rgba(21, 128, 61, 0.24); }
+html.dark .hover\:bg-\[\#DCFCE7\]:hover { background-color: rgba(21, 128, 61, 0.34); }
 html.dark .hover\:bg-\[\#FEF2F2\]:hover { background-color: rgba(185, 28, 28, 0.26); }
 html.dark .hover\:bg-\[\#991B1B\]:hover { background-color: #7F1D1D; }
 html.dark .hover\:bg-\[\#7F1D1D\]:hover { background-color: #661717; }
